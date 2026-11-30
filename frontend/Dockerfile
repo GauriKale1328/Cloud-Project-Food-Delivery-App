@@ -1,15 +1,11 @@
-# ---- build Flutter web ----
-FROM ghcr.io/cirruslabs/flutter:stable AS build
-WORKDIR /work
-# generate a clean Flutter scaffold (adds web/ folder), then drop in our code
-RUN flutter create --platforms web --project-name food_delivery app
-WORKDIR /work/app
-COPY pubspec.yaml ./pubspec.yaml
-COPY lib/ ./lib/
-RUN rm -rf test && flutter pub get && flutter build web --release
+# ---- build stage ----
+FROM golang:1.22-alpine AS build
+WORKDIR /src
+COPY go.mod main.go ./
+RUN go mod tidy && CGO_ENABLED=0 go build -o /backend .
 
-# ---- serve with Nginx ----
-FROM nginx:alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /work/app/build/web /usr/share/nginx/html
-EXPOSE 80
+# ---- runtime stage ----
+FROM alpine:3.20
+COPY --from=build /backend /backend
+EXPOSE 8080
+CMD ["/backend"]
